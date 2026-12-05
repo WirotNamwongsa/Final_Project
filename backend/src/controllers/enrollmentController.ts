@@ -81,7 +81,7 @@ export const verifySlip = async (req: Request, res: Response) => {
       contentType: file.mimetype,
     })
     slipRequest.append('amount', String(Number(total_amount)))
-    slipRequest.append('log', 'true')
+    // Omit `log` so SlipOK verifies the slip without saving it or rejecting a retry as a duplicate.
 
     let slipokPayload: any
     try {
@@ -110,7 +110,13 @@ export const verifySlip = async (req: Request, res: Response) => {
       if (Number(providerBody?.code) === 1004) {
         return sendError(res, 'โควตาแพ็กเกจ SlipOK หมดแล้ว กรุณาต่ออายุหรือเพิ่มแพ็กเกจแล้วลองอีกครั้ง', 503)
       }
-      if (providerResponse && providerResponse.status < 500 && providerBody) {
+      // SlipOK returns HTTP 400 for a repeated slip, but includes the decoded
+      // transaction data. Continue through the normal amount validation so a
+      // previously checked slip can be retried instead of failing immediately.
+      if (Number(providerBody?.code) === 1012 && providerBody.data?.success === true) {
+        slipokPayload = { success: true, data: providerBody.data }
+      }
+      else if (providerResponse && providerResponse.status < 500 && providerBody) {
         const providerCode = Number(providerBody.code)
         const retryAfterSeconds = providerCode === 1009
           ? 15 * 60
@@ -123,9 +129,10 @@ export const verifySlip = async (req: Request, res: Response) => {
           retryAfterSeconds,
           message: providerBody.message || 'SlipOK ตรวจสอบสลิปไม่ผ่าน',
         })
+      } else {
+        console.error('SlipOK request failed:', providerResponse?.status || slipokError.code || slipokError.message)
+        return sendError(res, 'เชื่อมต่อ SlipOK ไม่สำเร็จ กรุณาลองใหม่', 502)
       }
-      console.error('SlipOK request failed:', providerResponse?.status || slipokError.code || slipokError.message)
-      return sendError(res, 'เชื่อมต่อ SlipOK ไม่สำเร็จ กรุณาลองใหม่', 502)
     }
 
     const slipData = slipokPayload?.data
