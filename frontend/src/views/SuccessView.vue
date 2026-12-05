@@ -123,6 +123,7 @@
                 <div v-if="!motherHouseRegistration.backPreview" class="flex flex-col items-center gap-2 text-gray-400">
                   <PhotoIcon class="w-8 h-8" /><span class="text-xs">คลิกเพื่ออัปโหลดภาพ</span>
                   <span class="text-xs">หน้าชื่อมารดา</span>
+                  
                 </div>
                 <img v-else :src="motherHouseRegistration.backPreview"
                   class="w-full h-full object-contain rounded-xl" />
