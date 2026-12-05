@@ -111,6 +111,7 @@
             <input v-else v-model="form.idCard" type="text" :placeholder="idTypePlaceholder" :maxlength="dynamicMaxLength"
               class="input-field" @input="handleIdCardInput" />
             <p v-if="idCardError" class="text-red-500 text-sm mt-1 mb-1">{{ idCardError }}</p>
+            <p v-else-if="isCheckingDuplicateIdCard" class="text-gray-500 text-xs mt-1 mb-1">กำลังตรวจสอบเลขเอกสารซ้ำ...</p>
           </div>
           <div>
             <label class="text-sm text-gray-600 mb-1 block">คำนำหน้าชื่อ</label>
@@ -640,6 +641,7 @@ const showError = ref(false)
 const gpaWarning = ref(false)
 const yearWarning = ref(false)
 const idCardError = ref('')
+const isCheckingDuplicateIdCard = ref(false)
 const viewingImage = ref('')
 const ocrStatus = ref<'idle' | 'loading' | 'success' | 'error'>('idle')
 const ocrMessage = ref('')
@@ -934,10 +936,18 @@ function validateYear(e: Event) {
 }
 
 let checkDuplicateTimeout: ReturnType<typeof setTimeout> | null = null
+let duplicateCheckSequence = 0
 
-async function checkDuplicateIdCard(idCard: string) {
+async function checkDuplicateIdCard(idCard: string, immediate = false) {
+  const currentCheck = ++duplicateCheckSequence
   // Clear error immediately when user changes the value
   idCardError.value = ''
+  isCheckingDuplicateIdCard.value = false
+
+  if (checkDuplicateTimeout) {
+    clearTimeout(checkDuplicateTimeout)
+    checkDuplicateTimeout = null
+  }
 
   if (!idCard) {
     return
@@ -959,22 +969,29 @@ async function checkDuplicateIdCard(idCard: string) {
     return
   }
 
-  // Clear previous timeout
-  if (checkDuplicateTimeout) {
-    clearTimeout(checkDuplicateTimeout)
-  }
-
-  // Debounce for 500ms
-  checkDuplicateTimeout = setTimeout(async () => {
+  isCheckingDuplicateIdCard.value = true
+  const performCheck = async () => {
     try {
       const res = await applicationService.checkDuplicateIdCard(idCard)
+      if (currentCheck !== duplicateCheckSequence) return
       if (res.data.data.is_duplicate) {
-        idCardError.value = `เลขบัตรนี้ถูกสมัครไปเเล้ว`
+        idCardError.value = 'เลขเอกสารนี้ถูกใช้สมัครแล้ว'
       }
     } catch (err) {
       console.error('Error checking duplicate ID card:', err)
+    } finally {
+      if (currentCheck === duplicateCheckSequence) {
+        isCheckingDuplicateIdCard.value = false
+      }
     }
-  }, 500)
+  }
+
+  // OCR results are checked immediately; typed input is debounced.
+  if (immediate) {
+    await performCheck()
+  } else {
+    checkDuplicateTimeout = setTimeout(performCheck, 500)
+  }
 }
 
 function readExifOrientation(file: File): Promise<number> {
@@ -1117,6 +1134,7 @@ async function runIdCardOCR(file: File) {
     if (data.id_number && !form.idCard) {
       form.idCard = data.id_number
       form.idType = 'thai_id'
+      await checkDuplicateIdCard(data.id_number, true)
     }
     if (data.prefix && !form.prefix) form.prefix = data.prefix
     if (data.full_name && !form.fullName) form.fullName = data.full_name
@@ -1159,7 +1177,7 @@ function validateStep() {
     return !!(form.idType && form.idCard && idCardValid
       && form.prefix && form.fullName && form.address
       && form.phone.replace(/\D/g, '').length === 10
-      && form.email && form.idFront && form.idBack && !idCardError.value)
+      && form.email && form.idFront && form.idBack && !idCardError.value && !isCheckingDuplicateIdCard.value)
   }
   if (currentStep.value === 1) {
     const eduValid = form.docType && form.eduFront && (form.docType !== 'certificate' || form.eduBack)
