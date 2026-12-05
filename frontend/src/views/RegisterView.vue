@@ -85,6 +85,9 @@
                 </div>
               </div>
             </div>
+            <p class="mt-2 rounded-lg border border-yellow-200 bg-yellow-50 px-3 py-2 text-xs leading-relaxed text-yellow-800">
+              หมายเหตุ: กรุณาถ่ายภาพให้ชัดเจน เห็นข้อมูลครบทั้งใบ ไม่เบลอ ไม่มีแสงสะท้อน และไม่ตัดขอบบัตร เพื่อให้ระบบอ่านข้อมูลได้ถูกต้อง
+            </p>
           </div>
           <!-- เลขบัตรประจำตัวประชาชน — แสดงเสมอ (OCR fills this) -->
 
